@@ -48,6 +48,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.ai.MasarAiViewModel
+import com.example.ai.configureAppCheck
 import com.example.data.GeoLocation
 import com.example.data.LocationTracker
 import com.example.data.MasarRepository
@@ -78,6 +80,7 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
 
         // Configure osmdroid tile cache & user-agent before inflating any MapView
@@ -127,8 +130,10 @@ private fun AppContent() {
                     }
                 }
             )
+            val aiViewModel: MasarAiViewModel = viewModel(key = "${user.uid}_ai")
             AuthenticatedMasarShell(
                 viewModel = viewModel,
+                aiViewModel = aiViewModel,
                 userEmail = user.email
             )
         }
@@ -138,6 +143,7 @@ private fun AppContent() {
 @Composable
 private fun AuthenticatedMasarShell(
     viewModel: MasarViewModel,
+    aiViewModel: MasarAiViewModel,
     userEmail: String?
 ) {
     val context = LocalContext.current
@@ -288,6 +294,7 @@ private fun AuthenticatedMasarShell(
                     if (profile?.mode == UserMode.DRIVER) {
                         DriverModeScreen(
                             viewModel = viewModel,
+                            aiViewModel = aiViewModel,
                             profile = profile,
                             activeDriverRide = activeDriverRide,
                             onRequestLocationPermission = requestLocation
@@ -295,6 +302,7 @@ private fun AuthenticatedMasarShell(
                     } else {
                         PassengerHomeScreen(
                             viewModel = viewModel,
+                            aiViewModel = aiViewModel,
                             profile = profile,
                             activeRide = activePassengerRide,
                             savedPlaces = savedPlaces,

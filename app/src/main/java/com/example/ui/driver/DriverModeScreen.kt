@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Remove
@@ -42,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,7 +61,9 @@ import com.example.data.RideStatus
 import com.example.data.UiState
 import com.example.data.UserMode
 import com.example.data.UserProfile
+import com.example.ai.MasarAiViewModel
 import com.example.ui.MasarViewModel
+import com.example.ui.ai.MasarAssistantSheet
 import com.example.ui.home.ActiveTripCommandPanel
 import com.example.ui.map.LiveTrackingMap
 import com.example.ui.map.MapTrackingState
@@ -77,6 +81,7 @@ import com.example.ui.theme.SlateMuted
 @Composable
 fun DriverModeScreen(
     viewModel: MasarViewModel,
+    aiViewModel: MasarAiViewModel,
     profile: UserProfile?,
     activeDriverRide: Ride?,
     onRequestLocationPermission: () -> Unit,
@@ -87,6 +92,9 @@ fun DriverModeScreen(
     val gpsLoc by viewModel.driverGpsLocation.collectAsStateWithLifecycle()
     val openRidesState by viewModel.openRidesState.collectAsStateWithLifecycle()
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
+    val assistantMessages by aiViewModel.messages.collectAsStateWithLifecycle()
+    val assistantUiState by aiViewModel.assistantState.collectAsStateWithLifecycle()
+    var showAssistantSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(activeDriverRide?.id, activeDriverRide?.status) {
         if (activeDriverRide != null) {
@@ -163,21 +171,39 @@ fun DriverModeScreen(
                 }
             }
 
-            Surface(
-                onClick = { viewModel.switchMode(profile, UserMode.PASSENGER) },
-                shape = RoundedCornerShape(18.dp),
-                color = PureWhite,
-                shadowElevation = 6.dp,
-                border = BorderStroke(1.dp, SlateDivider),
-                modifier = Modifier.testTag("switch_to_passenger_mode_button")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = CircleShape,
+                    color = ObsidianInk,
+                    shadowElevation = 6.dp
                 ) {
-                    Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = ObsidianInk, modifier = Modifier.size(18.dp))
-                    Text("وضع الراكب", style = MaterialTheme.typography.labelMedium, color = ObsidianInk)
+                    IconButton(
+                        onClick = { showAssistantSheet = true },
+                        modifier = Modifier.testTag("driver_ai_assistant_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = "مساعد مسار الذكي",
+                            tint = ElectricLime
+                        )
+                    }
+                }
+                Surface(
+                    onClick = { viewModel.switchMode(profile, UserMode.PASSENGER) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = PureWhite,
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, SlateDivider),
+                    modifier = Modifier.testTag("switch_to_passenger_mode_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = ObsidianInk, modifier = Modifier.size(18.dp))
+                        Text("وضع الراكب", style = MaterialTheme.typography.labelMedium, color = ObsidianInk)
+                    }
                 }
             }
         }
@@ -275,6 +301,20 @@ fun DriverModeScreen(
                 }
             }
         }
+    }
+
+    if (showAssistantSheet) {
+        val ctx = if (activeDriverRide != null) {
+            "المستخدم في وضع السائق برحلة نشطة من ${activeDriverRide.pickupName} إلى ${activeDriverRide.dropoffName} مقابل ${activeDriverRide.agreedFare.toInt()} ج.م"
+        } else {
+            "المستخدم في وضع السائق ينتظر طلبات جديدة"
+        }
+        MasarAssistantSheet(
+            messages = assistantMessages,
+            uiState = assistantUiState,
+            onSendMessage = { text -> aiViewModel.sendAssistantMessage(text, ctx) },
+            onDismiss = { showAssistantSheet = false }
+        )
     }
 }
 

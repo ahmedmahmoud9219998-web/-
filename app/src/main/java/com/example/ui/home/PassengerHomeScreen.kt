@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.MyLocation
@@ -71,7 +72,10 @@ import com.example.data.UiState
 import com.example.data.UserMode
 import com.example.data.UserProfile
 import com.example.ui.MapPinSelectionTarget
+import com.example.ai.MasarAiViewModel
 import com.example.ui.MasarViewModel
+import com.example.ui.ai.FareAdviceSheet
+import com.example.ui.ai.MasarAssistantSheet
 import com.example.ui.theme.DropoffCoral
 import com.example.ui.theme.ElectricLime
 import com.example.ui.theme.EmeraldDark
@@ -90,6 +94,7 @@ private enum class SearchTarget { NONE, PICKUP, DROPOFF }
 @Composable
 fun PassengerHomeScreen(
     viewModel: MasarViewModel,
+    aiViewModel: MasarAiViewModel,
     profile: UserProfile?,
     activeRide: Ride?,
     savedPlaces: List<SavedPlace>,
@@ -101,8 +106,13 @@ fun PassengerHomeScreen(
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
     val offers by viewModel.combinedOffers.collectAsStateWithLifecycle()
     val ratingRideId by viewModel.activeRatingRideId.collectAsStateWithLifecycle()
+    val fareAdviceState by aiViewModel.fareAdviceState.collectAsStateWithLifecycle()
+    val assistantMessages by aiViewModel.messages.collectAsStateWithLifecycle()
+    val assistantUiState by aiViewModel.assistantState.collectAsStateWithLifecycle()
 
     var searchTarget by remember { mutableStateOf(SearchTarget.NONE) }
+    var showFareAdviceSheet by remember { mutableStateOf(false) }
+    var showAssistantSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(activeRide?.id, activeRide?.status, activeRide?.driverLat, activeRide?.driverLng) {
         viewModel.syncActivePassengerRide(activeRide)
@@ -262,6 +272,22 @@ fun PassengerHomeScreen(
                     )
                 }
             }
+            Surface(
+                shape = CircleShape,
+                color = ObsidianInk,
+                shadowElevation = 6.dp
+            ) {
+                IconButton(
+                    onClick = { showAssistantSheet = true },
+                    modifier = Modifier.testTag("open_ai_assistant_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = "مساعد مسار الذكي",
+                        tint = ElectricLime
+                    )
+                }
+            }
         }
 
         // Bottom Interactive Sheet depending on Ride Phase
@@ -276,6 +302,20 @@ fun PassengerHomeScreen(
                         onSelectPayment = { viewModel.selectPaymentMethod(it) },
                         onAdjustFare = { viewModel.adjustOfferedFare(it) },
                         onNotesChanged = { viewModel.setNotes(it) },
+                        onRequestAiFareAdvice = {
+                            val drop = booking.dropoff
+                            if (drop != null) {
+                                showFareAdviceSheet = true
+                                aiViewModel.analyzeFare(
+                                    pickupName = booking.pickup.name,
+                                    dropoffName = drop.name,
+                                    distanceKm = booking.estimatedDistanceKm,
+                                    estimatedMinutes = booking.estimatedMinutes,
+                                    tier = booking.selectedTier,
+                                    offeredFare = booking.offeredFare
+                                )
+                            }
+                        },
                         onSubmit = {
                             viewModel.requestRide(profile?.displayName ?: "")
                         }
@@ -357,6 +397,42 @@ fun PassengerHomeScreen(
             onDismiss = { viewModel.dismissRating() }
         )
     }
+
+    if (showFareAdviceSheet) {
+        val drop = booking.dropoff
+        FareAdviceSheet(
+            state = fareAdviceState,
+            currentOffer = booking.offeredFare.toInt(),
+            onApplyRecommendedFare = { recommended -> viewModel.setOfferedFare(recommended.toDouble()) },
+            onRetry = {
+                if (drop != null) {
+                    aiViewModel.analyzeFare(
+                        pickupName = booking.pickup.name,
+                        dropoffName = drop.name,
+                        distanceKm = booking.estimatedDistanceKm,
+                        estimatedMinutes = booking.estimatedMinutes,
+                        tier = booking.selectedTier,
+                        offeredFare = booking.offeredFare
+                    )
+                }
+            },
+            onDismiss = { showFareAdviceSheet = false }
+        )
+    }
+
+    if (showAssistantSheet) {
+        val tripContext = if (activeRide != null) {
+            "رحلة نشطة من ${activeRide.pickupName} إلى ${activeRide.dropoffName}، الحالة: ${activeRide.rideStatus.labelAr}، السعر: ${if (activeRide.agreedFare > 0) activeRide.agreedFare.toInt() else activeRide.offeredFare.toInt()} ج.م"
+        } else {
+            "الراكب يخطط لرحلة من ${booking.pickup.name} إلى ${booking.dropoff?.name ?: "غير محددة"}، المسافة: ${String.format("%.1f", booking.estimatedDistanceKm)} كم، العرض المقترح: ${booking.offeredFare.toInt()} ج.م"
+        }
+        MasarAssistantSheet(
+            messages = assistantMessages,
+            uiState = assistantUiState,
+            onSendMessage = { text -> aiViewModel.sendAssistantMessage(text, tripContext) },
+            onDismiss = { showAssistantSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -368,6 +444,7 @@ private fun BookingSheet(
     onSelectPayment: (com.example.data.PaymentMethod) -> Unit,
     onAdjustFare: (Double) -> Unit,
     onNotesChanged: (String) -> Unit,
+    onRequestAiFareAdvice: () -> Unit,
     onSubmit: () -> Unit
 ) {
     Surface(
@@ -496,7 +573,8 @@ private fun BookingSheet(
                 suggestedFare = booking.suggestedFare,
                 paymentMethod = booking.paymentMethod,
                 onAdjust = onAdjustFare,
-                onPaymentChange = onSelectPayment
+                onPaymentChange = onSelectPayment,
+                onRequestAiFareAdvice = if (booking.dropoff != null) onRequestAiFareAdvice else null
             )
 
             OutlinedTextField(

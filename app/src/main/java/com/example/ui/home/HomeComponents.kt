@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
@@ -170,7 +171,8 @@ fun FareNegotiatorRow(
     suggestedFare: Double,
     paymentMethod: PaymentMethod,
     onAdjust: (Double) -> Unit,
-    onPaymentChange: (PaymentMethod) -> Unit
+    onPaymentChange: (PaymentMethod) -> Unit,
+    onRequestAiFareAdvice: (() -> Unit)? = null
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -261,6 +263,38 @@ fun FareNegotiatorRow(
                         contentDescription = "رفع الأجرة",
                         tint = ObsidianInk
                     )
+                }
+            }
+
+            if (onRequestAiFareAdvice != null) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    onClick = onRequestAiFareAdvice,
+                    shape = RoundedCornerShape(12.dp),
+                    color = ElectricLimeContainer,
+                    border = BorderStroke(1.dp, ElectricLime),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ai_fare_advice_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = "تحليل السعر الذكي",
+                            tint = ObsidianInk,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "تحليل السعر الذكي بـ Gemini AI",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ObsidianInk
+                        )
+                    }
                 }
             }
         }
