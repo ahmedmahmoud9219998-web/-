@@ -1,0 +1,318 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCoord(lat, lng) {
+      return lat is number && lat >= -90 && lat <= 90 &&
+        lng is number && lng >= -180 && lng <= 180;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Validation Helpers ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+        data.preferredMode in ['PASSENGER', 'DRIVER'] &&
+        (!('vehicleModel' in data) || (data.vehicleModel is string && data.vehicleModel.size() <= 80)) &&
+        (!('vehiclePlate' in data) || (data.vehiclePlate is string && data.vehiclePlate.size() <= 30)) &&
+        data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+        data.totalTrips is int && data.totalTrips >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSavedPlace(data) {
+      return data.label is string && data.label.size() >= 1 && data.label.size() <= 60 &&
+        data.address is string && data.address.size() >= 1 && data.address.size() <= 200 &&
+        isValidCoord(data.lat, data.lng) &&
+        data.category in ['HOME', 'WORK', 'OTHER'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRide(data) {
+      return data.passengerId is string && data.passengerId.size() <= 128 &&
+        data.passengerName is string && data.passengerName.size() >= 1 && data.passengerName.size() <= 80 &&
+        data.pickupName is string && data.pickupName.size() >= 1 && data.pickupName.size() <= 160 &&
+        isValidCoord(data.pickupLat, data.pickupLng) &&
+        data.dropoffName is string && data.dropoffName.size() >= 1 && data.dropoffName.size() <= 160 &&
+        isValidCoord(data.dropoffLat, data.dropoffLng) &&
+        data.vehicleTier in ['ECONOMY', 'COMFORT', 'XL', 'MOTO'] &&
+        data.paymentMethod in ['CASH', 'CARD'] &&
+        data.offeredFare is number && data.offeredFare > 0 && data.offeredFare <= 10000 &&
+        data.agreedFare is number && data.agreedFare >= 0 && data.agreedFare <= 10000 &&
+        data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 500 &&
+        data.estimatedMinutes is int && data.estimatedMinutes >= 0 && data.estimatedMinutes <= 600 &&
+        data.status in ['NEGOTIATING', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP', 'IN_TRIP', 'COMPLETED', 'CANCELLED'] &&
+        data.previewMode is bool &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 200)) &&
+        (!('driverId' in data) || (data.driverId is string && data.driverId.size() <= 128)) &&
+        (!('driverName' in data) || (data.driverName is string && data.driverName.size() <= 80)) &&
+        (!('driverVehicle' in data) || (data.driverVehicle is string && data.driverVehicle.size() <= 100)) &&
+        (!('driverPlate' in data) || (data.driverPlate is string && data.driverPlate.size() <= 30)) &&
+        (!('driverRating' in data) || (data.driverRating is number && data.driverRating >= 0 && data.driverRating <= 5)) &&
+        (!('driverLat' in data) || isValidCoord(data.driverLat, data.driverLng)) &&
+        (!('driverBearing' in data) || (data.driverBearing is number && data.driverBearing >= 0 && data.driverBearing <= 360)) &&
+        (!('driverSpeedKmh' in data) || (data.driverSpeedKmh is number && data.driverSpeedKmh >= 0 && data.driverSpeedKmh <= 250)) &&
+        (!('remainingDistanceKm' in data) || (data.remainingDistanceKm is number && data.remainingDistanceKm >= 0 && data.remainingDistanceKm <= 500)) &&
+        (!('remainingEtaMin' in data) || (data.remainingEtaMin is int && data.remainingEtaMin >= 0 && data.remainingEtaMin <= 600)) &&
+        (!('passengerRating' in data) || (data.passengerRating is int && data.passengerRating >= 1 && data.passengerRating <= 5)) &&
+        (!('passengerNote' in data) || (data.passengerNote is string && data.passengerNote.size() <= 200)) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function canAssignDriver(data, prev) {
+      let keys = data.diff(prev).affectedKeys();
+      return prev.status == 'NEGOTIATING' &&
+        data.status == 'EN_ROUTE_PICKUP' &&
+        data.driverId is string && data.driverId.size() >= 1 &&
+        data.agreedFare > 0 &&
+        keys.hasOnly([
+          'status', 'agreedFare', 'previewMode',
+          'driverId', 'driverName', 'driverVehicle', 'driverPlate', 'driverRating',
+          'driverLat', 'driverLng', 'driverBearing', 'driverSpeedKmh',
+          'remainingDistanceKm', 'remainingEtaMin', 'updatedAt'
+        ]) &&
+        (
+          prev.passengerId == request.auth.uid ||
+          (data.driverId == request.auth.uid && data.agreedFare == prev.offeredFare)
+        );
+    }
+
+    function canUpdateTelemetry(data, prev) {
+      let keys = data.diff(prev).affectedKeys();
+      return prev.status in ['EN_ROUTE_PICKUP', 'ARRIVED_PICKUP', 'IN_TRIP'] &&
+        data.status in ['EN_ROUTE_PICKUP', 'ARRIVED_PICKUP', 'IN_TRIP', 'COMPLETED', 'CANCELLED'] &&
+        (
+          prev.driverId == request.auth.uid ||
+          (prev.passengerId == request.auth.uid && prev.previewMode == true)
+        ) &&
+        keys.hasOnly([
+          'status', 'driverLat', 'driverLng', 'driverBearing', 'driverSpeedKmh',
+          'remainingDistanceKm', 'remainingEtaMin', 'updatedAt'
+        ]);
+    }
+
+    function isValidDriverOffer(data) {
+      return data.rideId is string && data.rideId.size() <= 128 &&
+        data.passengerId is string && data.passengerId.size() <= 128 &&
+        data.driverId is string && data.driverId.size() <= 128 &&
+        data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 80 &&
+        data.driverVehicle is string && data.driverVehicle.size() >= 1 && data.driverVehicle.size() <= 100 &&
+        data.driverPlate is string && data.driverPlate.size() >= 1 && data.driverPlate.size() <= 30 &&
+        data.driverRating is number && data.driverRating >= 0 && data.driverRating <= 5 &&
+        data.driverTrips is int && data.driverTrips >= 0 &&
+        data.offeredPrice is number && data.offeredPrice > 0 && data.offeredPrice <= 10000 &&
+        data.etaMinutes is int && data.etaMinutes >= 0 && data.etaMinutes <= 180 &&
+        data.distanceToPickupKm is number && data.distanceToPickupKm >= 0 && data.distanceToPickupKm <= 100 &&
+        isValidCoord(data.driverLat, data.driverLng) &&
+        data.status in ['PENDING', 'ACCEPTED', 'REJECTED'] &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- /users/{userId} (strictly owner-only PII isolation) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'preferredMode', 'rating', 'totalTrips', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'phone', 'preferredMode', 'vehicleModel', 'vehiclePlate', 'rating', 'totalTrips', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'preferredMode', 'vehicleModel', 'vehiclePlate', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- /users/{userId}/saved_places/{placeId} ---
+      match /saved_places/{placeId} {
+        allow get: if isOwner(userId) && isValidId(placeId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(placeId) &&
+          incoming().keys().hasAll(['label', 'address', 'lat', 'lng', 'category', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['label', 'address', 'lat', 'lng', 'category', 'createdAt', 'updatedAt']) &&
+          isValidSavedPlace(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(placeId) &&
+          isValidSavedPlace(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['label', 'address', 'lat', 'lng', 'category', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(placeId);
+      }
+    }
+
+    // --- /rides/{rideId} ---
+    match /rides/{rideId} {
+      allow get: if isSignedIn() && isValidId(rideId) && (
+        existing().passengerId == request.auth.uid ||
+        existing().driverId == request.auth.uid ||
+        existing().status == 'NEGOTIATING'
+      );
+
+      allow list: if isSignedIn() && (
+        existing().passengerId == request.auth.uid ||
+        existing().driverId == request.auth.uid ||
+        existing().status == 'NEGOTIATING'
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(rideId) &&
+        incoming().passengerId == request.auth.uid &&
+        incoming().status == 'NEGOTIATING' &&
+        incoming().agreedFare == 0 &&
+        incoming().keys().hasAll([
+          'passengerId', 'passengerName', 'pickupName', 'pickupLat', 'pickupLng',
+          'dropoffName', 'dropoffLat', 'dropoffLng', 'vehicleTier', 'paymentMethod',
+          'offeredFare', 'agreedFare', 'distanceKm', 'estimatedMinutes', 'status',
+          'previewMode', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'passengerId', 'passengerName', 'pickupName', 'pickupLat', 'pickupLng',
+          'dropoffName', 'dropoffLat', 'dropoffLng', 'vehicleTier', 'paymentMethod',
+          'offeredFare', 'agreedFare', 'distanceKm', 'estimatedMinutes', 'status',
+          'previewMode', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidRide(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidRide(incoming()) &&
+        incoming().passengerId == existing().passengerId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          canUpdateTelemetry(incoming(), existing()) ||
+          canAssignDriver(incoming(), existing()) ||
+          (
+            existing().passengerId == request.auth.uid &&
+            existing().status == 'NEGOTIATING' &&
+            incoming().status == 'NEGOTIATING' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['offeredFare', 'paymentMethod', 'notes', 'updatedAt'])
+          ) ||
+          (
+            existing().passengerId == request.auth.uid &&
+            existing().status in ['NEGOTIATING', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'] &&
+            incoming().status == 'CANCELLED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            existing().passengerId == request.auth.uid &&
+            existing().status == 'COMPLETED' &&
+            !('passengerRating' in existing()) &&
+            incoming().passengerRating is int &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['passengerRating', 'passengerNote', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(rideId) &&
+        existing().passengerId == request.auth.uid &&
+        existing().status in ['NEGOTIATING', 'CANCELLED'];
+
+      // --- /rides/{rideId}/offers/{offerId} ---
+      match /offers/{offerId} {
+        allow get: if isSignedIn() && isValidId(rideId) && isValidId(offerId) && (
+          existing().passengerId == request.auth.uid ||
+          existing().driverId == request.auth.uid
+        );
+
+        allow list: if isSignedIn() && (
+          existing().passengerId == request.auth.uid ||
+          existing().driverId == request.auth.uid
+        );
+
+        allow create: if isSignedIn() &&
+          isValidId(rideId) &&
+          isValidId(offerId) &&
+          incoming().rideId == rideId &&
+          incoming().driverId == request.auth.uid &&
+          incoming().status == 'PENDING' &&
+          incoming().keys().hasAll([
+            'rideId', 'passengerId', 'driverId', 'driverName', 'driverVehicle',
+            'driverPlate', 'driverRating', 'driverTrips', 'offeredPrice',
+            'etaMinutes', 'distanceToPickupKm', 'driverLat', 'driverLng',
+            'status', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'rideId', 'passengerId', 'driverId', 'driverName', 'driverVehicle',
+            'driverPlate', 'driverRating', 'driverTrips', 'offeredPrice',
+            'etaMinutes', 'distanceToPickupKm', 'driverLat', 'driverLng',
+            'status', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidDriverOffer(incoming()) &&
+          exists(/databases/$(database)/documents/rides/$(rideId)) &&
+          get(/databases/$(database)/documents/rides/$(rideId)).data.status == 'NEGOTIATING' &&
+          get(/databases/$(database)/documents/rides/$(rideId)).data.passengerId == incoming().passengerId &&
+          incoming().passengerId != request.auth.uid;
+
+        allow update: if isSignedIn() &&
+          isValidDriverOffer(incoming()) &&
+          incoming().rideId == existing().rideId &&
+          incoming().passengerId == existing().passengerId &&
+          incoming().driverId == existing().driverId &&
+          incoming().createdAt == existing().createdAt &&
+          existing().status == 'PENDING' &&
+          (
+            (
+              existing().passengerId == request.auth.uid &&
+              incoming().status in ['ACCEPTED', 'REJECTED'] &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            ) ||
+            (
+              existing().driverId == request.auth.uid &&
+              incoming().status == 'PENDING' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['offeredPrice', 'etaMinutes', 'distanceToPickupKm', 'driverLat', 'driverLng', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isSignedIn() &&
+          isValidId(rideId) &&
+          isValidId(offerId) &&
+          existing().driverId == request.auth.uid &&
+          existing().status == 'PENDING';
+      }
+    }
+  }
+}

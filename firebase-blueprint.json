@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile for passenger and driver modes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Display name shown on rides." },
+        "phone": { "type": "string", "description": "Optional phone number visible only to the owner." },
+        "preferredMode": { "type": "string", "enum": ["PASSENGER", "DRIVER"] },
+        "vehicleModel": { "type": "string", "description": "Driver vehicle make and model." },
+        "vehiclePlate": { "type": "string", "description": "Driver license plate." },
+        "rating": { "type": "number", "description": "User average rating 0 to 5." },
+        "totalTrips": { "type": "integer", "description": "Completed trip count." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "preferredMode", "rating", "totalTrips", "createdAt", "updatedAt"]
+    },
+    "SavedPlace": {
+      "title": "SavedPlace",
+      "description": "User-saved favorite pickup or drop-off location.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "description": "Short label such as Home or Work." },
+        "address": { "type": "string", "description": "Human-readable address." },
+        "lat": { "type": "number", "description": "Latitude in decimal degrees." },
+        "lng": { "type": "number", "description": "Longitude in decimal degrees." },
+        "category": { "type": "string", "enum": ["HOME", "WORK", "OTHER"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["label", "address", "lat", "lng", "category", "createdAt", "updatedAt"]
+    },
+    "Ride": {
+      "title": "Ride",
+      "description": "Ride request, negotiated fare agreement, and live GPS tracking telemetry.",
+      "type": "object",
+      "properties": {
+        "passengerId": { "type": "string" },
+        "passengerName": { "type": "string" },
+        "pickupName": { "type": "string" },
+        "pickupLat": { "type": "number" },
+        "pickupLng": { "type": "number" },
+        "dropoffName": { "type": "string" },
+        "dropoffLat": { "type": "number" },
+        "dropoffLng": { "type": "number" },
+        "vehicleTier": { "type": "string", "enum": ["ECONOMY", "COMFORT", "XL", "MOTO"] },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "CARD"] },
+        "offeredFare": { "type": "number" },
+        "agreedFare": { "type": "number" },
+        "distanceKm": { "type": "number" },
+        "estimatedMinutes": { "type": "integer" },
+        "status": {
+          "type": "string",
+          "enum": ["NEGOTIATING", "EN_ROUTE_PICKUP", "ARRIVED_PICKUP", "IN_TRIP", "COMPLETED", "CANCELLED"]
+        },
+        "previewMode": { "type": "boolean" },
+        "driverId": { "type": "string" },
+        "driverName": { "type": "string" },
+        "driverVehicle": { "type": "string" },
+        "driverPlate": { "type": "string" },
+        "driverRating": { "type": "number" },
+        "driverLat": { "type": "number" },
+        "driverLng": { "type": "number" },
+        "driverBearing": { "type": "number" },
+        "driverSpeedKmh": { "type": "number" },
+        "remainingDistanceKm": { "type": "number" },
+        "remainingEtaMin": { "type": "integer" },
+        "passengerRating": { "type": "integer" },
+        "passengerNote": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "passengerId",
+        "passengerName",
+        "pickupName",
+        "pickupLat",
+        "pickupLng",
+        "dropoffName",
+        "dropoffLat",
+        "dropoffLng",
+        "vehicleTier",
+        "paymentMethod",
+        "offeredFare",
+        "agreedFare",
+        "distanceKm",
+        "estimatedMinutes",
+        "status",
+        "previewMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DriverOffer": {
+      "title": "DriverOffer",
+      "description": "Counter-offer submitted by an authenticated driver for a negotiating ride.",
+      "type": "object",
+      "properties": {
+        "rideId": { "type": "string" },
+        "passengerId": { "type": "string" },
+        "driverId": { "type": "string" },
+        "driverName": { "type": "string" },
+        "driverVehicle": { "type": "string" },
+        "driverPlate": { "type": "string" },
+        "driverRating": { "type": "number" },
+        "driverTrips": { "type": "integer" },
+        "offeredPrice": { "type": "number" },
+        "etaMinutes": { "type": "integer" },
+        "distanceToPickupKm": { "type": "number" },
+        "driverLat": { "type": "number" },
+        "driverLng": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "REJECTED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "rideId",
+        "passengerId",
+        "driverId",
+        "driverName",
+        "driverVehicle",
+        "driverPlate",
+        "driverRating",
+        "driverTrips",
+        "offeredPrice",
+        "etaMinutes",
+        "distanceToPickupKm",
+        "driverLat",
+        "driverLng",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile document."
+    },
+    "/users/{userId}/saved_places/{placeId}": {
+      "schema": { "$ref": "#/entities/SavedPlace" },
+      "description": "Owner-only saved favorite locations."
+    },
+    "/rides/{rideId}": {
+      "schema": { "$ref": "#/entities/Ride" },
+      "description": "Active and historical ride requests with real-time driver location telemetry."
+    },
+    "/rides/{rideId}/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/DriverOffer" },
+      "description": "Driver fare counter-offers for a specific negotiating ride."
+    }
+  }
+}

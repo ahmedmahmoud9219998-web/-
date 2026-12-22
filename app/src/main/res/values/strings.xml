@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">مسار</string>
+    <string name="sign_in_google">تسجيل الدخول بحساب Google</string>
+    <string name="auth_headline">سعرك، مسارك،\nورحلتك بثقة</string>
+    <string name="auth_subtitle">اقترح الأجرة المناسبة، اختر أفضل سائق، وتابع موقعه ومساره مباشرة على الخريطة بدقة عالية.</string>
+    <string name="nav_ride">الرحلة</string>
+    <string name="nav_history">الرحلات</string>
+    <string name="nav_places">الأماكن</string>
+    <string name="nav_profile">حسابي</string>
+    <string name="currency_egp">ج.م</string>
+    <string name="pickup_hint">نقطة الانطلاق</string>
+    <string name="dropoff_hint">إلى أين تريد الذهاب؟</string>
+    <string name="request_ride">اطلب رحلة الآن</string>
+    <string name="your_offer">السعر المقترح</string>
+    <string name="payment_cash">نقداً</string>
+    <string name="payment_card">بطاقة</string>
+    <string name="cancel_ride">إلغاء الرحلة</string>
+    <string name="sign_out">تسجيل الخروج</string>
+    <string name="live_gps_badge">تتبع GPS مباشر</string>
+    <string name="preview_route_badge">معاينة حية للمسار</string>
+    <string name="mode_passenger">وضع الراكب</string>
+    <string name="mode_driver">وضع السائق</string>
+    <string name="share_trip">مشاركة الرحلة</string>
+</resources>
